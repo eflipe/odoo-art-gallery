@@ -9,7 +9,7 @@ Una solución ERP/E-commerce completa para la gestión y venta de obras de arte,
 
 ## 🚀 Características Principales
 
-*   **Gestión de Artistas y Obras (`art_gallery`):** Importación automática desde la API del Art Institute of Chicago. Los artistas son entidades reales con biografía, comisión y contacto (`res.partner`) asociado.
+*   **Gestión de Artistas y Obras (`art_gallery`):** Catálogo con metadatos de técnica, dimensiones, departamento, origen y dominio público. Incluye artistas como entidades con contacto, gestión de departamentos e importación paginada y asíncrona desde la API del Art Institute of Chicago. Los trabajos de importación se procesan en segundo plano, muestran progreso y pueden reintentarse.
 *   **Flujo de Venta Real (`art_marketplace`):** Publicación de obras, control de disponibilidad, y cálculo automático de la comisión del artista (Split) en tiempo real.
 *   **Contabilidad de Doble Partida:** Al concretar una venta, el sistema genera automáticamente dos facturas en Odoo: una **Factura de Cliente** por el 100% del valor (Ingreso) y una **Factura de Proveedor** por la comisión del artista (Costo/Pasivo).
 *   **Gestión de Tickets (Leads):** Un portal web público permite a los clientes mostrar interés. El galerista gestiona estos tickets (New -> Contacted -> Won) y evita la duplicación de contactos.
@@ -28,3 +28,21 @@ Una solución ERP/E-commerce completa para la gestión y venta de obras de arte,
     ```bash
     git clone https://github.com/TU-USUARIO/odoo-art-marketplace.git
     cd odoo-art-marketplace
+    ```
+2.  **Levantar Odoo y PostgreSQL:**
+    ```bash
+    docker compose up -d
+    ```
+3.  **Abrir Odoo:**
+    - Navegar a `http://localhost:8069`.
+    - Crear una base de datos e instalar `Art Gallery` y, si se necesita venta, `Art Marketplace`.
+
+## ⚡ Uso Rápido
+
+1.  Abre **Art Gallery → Artworks**.
+2.  Pulsa **Wizard Import by Year**.
+3.  Indica el año inicial, el año final y la cantidad máxima de obras. Puedes seleccionar opcionalmente un departamento.
+4.  Pulsa **Import**. El wizard encola el trabajo y vuelve inmediatamente; no es necesario mantener abierta la pantalla.
+5.  Consulta el estado, los resultados obtenidos y creados, o los errores, en **Art Gallery → Import Jobs**.
+6.  Usa intervalos no superpuestos para búsquedas grandes. Cada consulta de la API permite como máximo 1.000 resultados; por ejemplo, divide `1500-1600` en `1500-1524`, `1525-1549`, `1550-1574` y `1575-1600`. También puedes filtrar por departamento.
+7.  Para fechas antes de nuestra era usa números negativos. Por ejemplo, `-500` representa aproximadamente 500 a. C.

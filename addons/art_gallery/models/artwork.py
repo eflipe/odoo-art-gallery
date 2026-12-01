@@ -1,5 +1,6 @@
 import base64
 import logging
+import time
 
 import requests
 
@@ -7,6 +8,10 @@ from odoo import api, fields, models
 from odoo.exceptions import ValidationError
 
 _logger = logging.getLogger(__name__)
+
+API_HEADERS = {
+    'AIC-User-Agent': 'ArtGalleryOdooModule (tu-email@ejemplo.com)',
+}
 
 class Artwork(models.Model):
     _name = 'art_gallery.artwork'
@@ -25,6 +30,11 @@ class Artwork(models.Model):
     image = fields.Binary(string='Image', attachment=True)
     image_url = fields.Char(string='Image URL')
     year = fields.Integer(string='Year')
+    medium_display = fields.Char(string='Medium')
+    dimensions = fields.Char(string='Dimensions')
+    department = fields.Char(string='Department')
+    place_of_origin = fields.Char(string='Place of Origin')
+    is_public_domain = fields.Boolean(string='Public Domain')
 
     # Nueva sintaxis para Odoo 19
     _external_id_unique = models.Constraint(
@@ -32,37 +42,57 @@ class Artwork(models.Model):
         'This artwork has already been imported.',
     )
 
-    def action_import_artworks(self, year_from=None, year_to=None, limit=10):
-        """Fetch artworks from the Art Institute of Chicago API and store them."""
-        api_url = 'https://api.artic.edu/api/v1/artworks/search'
-        params = {
-            'fields': 'id,title,artist_title,artist_display,image_id,date_start',
+    def action_import_artworks(self, year_from=None, year_to=None, limit=10, department_id=None):
+        """Queue an import job; a cron fetches and stores the artworks in batches.
+
+        department_id is the API department id (art_gallery.department.external_id).
+        """
+        self.env['art_gallery.import_job'].create({
+            'year_from': year_from,
+            'year_to': year_to,
+            'has_year_from': year_from is not None,
+            'has_year_to': year_to is not None,
             'limit': limit,
+            'department_external_id': department_id or False,
+        })._trigger_cron()
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'title': 'Import queued',
+                'message': 'The import runs in the background. Follow it in Import Jobs.',
+                'type': 'success',
+                'next': {'type': 'ir.actions.act_window_close'},
+            },
         }
-        if year_from and year_to:
-            params['query[range][date_start][gte]'] = year_from
-            params['query[range][date_start][lte]'] = year_to
-        elif year_from:
-            params['query[range][date_start][gte]'] = year_from
-        elif year_to:
-            params['query[range][date_start][lte]'] = year_to
 
-        headers = {
-            'AIC-User-Agent': 'ArtGalleryOdooModule (tu-email@ejemplo.com)',
-        }
+    def _import_items(self, items, deadline=None):
+        """Create artworks and related records from Art Institute API items.
 
-        try:
-            response = requests.get(api_url, params=params, headers=headers, timeout=15)
-            response.raise_for_status()
-            data = response.json()
-        except requests.exceptions.RequestException as exc:
-            _logger.error('Failed to fetch artworks from API: %s', exc)
-            return False
+        Existing artworks are recognized by ``external_id`` and skipped, which
+        also makes interrupted page imports safe to retry. Each new artwork may
+        create its missing artist, department, and partner, and may download its
+        image. Image failures do not fail the artwork: it is created without an
+        image and the problem is logged.
 
-        artworks = data.get('data', [])
+        ``deadline`` is an absolute value from ``time.monotonic()``. When it is
+        reached, the method returns immediately. The caller then keeps the
+        current page for the next cron run.
+
+        :param items: iterable of dictionaries from the API's ``data`` field
+        :param deadline: optional monotonic deadline in seconds
+        :return: ``(created_count, completed)``; ``completed`` is false when the
+            deadline interrupted the item list
+        """
+        headers = API_HEADERS
         created_count = 0
+        commit_every = 25
 
-        for item in artworks:
+        for item in items:
+            # Check between artworks because one image request can itself take
+            # several seconds and there is no clean interruption point inside it.
+            if deadline and time.monotonic() > deadline:
+                return created_count, False
             external_id = str(item.get('id'))
             if self.search_count([('external_id', '=', external_id)]):
                 continue
@@ -72,6 +102,20 @@ class Artwork(models.Model):
             artist_display = item.get('artist_display') or ''
             image_id = item.get('image_id')
             year = item.get('date_start')
+            medium_display = item.get('medium_display') or False
+            dimensions = item.get('dimensions') or False
+            department = item.get('department_title') or False
+            api_department_id = item.get('department_id')
+            if api_department_id and department:
+                department_model = self.env['art_gallery.department']
+                api_department_id = str(api_department_id)
+                if not department_model.search_count([('external_id', '=', api_department_id)]):
+                    department_model.create({
+                        'name': department,
+                        'external_id': api_department_id,
+                    })
+            place_of_origin = item.get('place_of_origin') or False
+            is_public_domain = bool(item.get('is_public_domain'))
 
             artist = self.env['art_gallery.artist'].with_context(
                 active_test=False,
@@ -106,11 +150,20 @@ class Artwork(models.Model):
                 'image': image_base64,
                 'image_url': image_url,
                 'year': year,
+                'medium_display': medium_display,
+                'dimensions': dimensions,
+                'department': department,
+                'place_of_origin': place_of_origin,
+                'is_public_domain': is_public_domain,
             })
             created_count += 1
+            if created_count % commit_every == 0:
+                # Persist small batches so a later timeout only repeats a bounded
+                # amount of work; repeated items are safe because of external_id.
+                self.env.cr.commit()
+                _logger.info('Committed %s artworks so far.', created_count)
 
-        _logger.info('Imported %s new artworks.', created_count)
-        return True
+        return created_count, True
 
     @api.model
     def get_gallery_data(self, offset=0, limit=10):

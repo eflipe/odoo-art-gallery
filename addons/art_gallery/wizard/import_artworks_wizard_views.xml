@@ -9,7 +9,21 @@
                     <field name="year_from"/>
                     <field name="year_to"/>
                     <field name="limit"/>
+                    <field name="department_id"/>
                 </group>
+                <div class="alert alert-info mt-3 mb-0 w-100" role="status">
+                    <strong>Available date range:</strong>
+                    You can import artworks dated from approximately 3000 BCE to
+                    the present. Use negative values for dates before the Common
+                    Era (for example, -500 means 500 BCE).
+                </div>
+                <div class="alert alert-warning mt-2 mb-0 w-100" role="status">
+                    <strong>Import tip:</strong>
+                    Each search can return at most 1,000 artworks. For larger date
+                    ranges, run separate imports with non-overlapping intervals
+                    (for example, 1500-1524 and 1525-1549). If an interval still
+                    reaches 1,000 results, split it further or filter by department.
+                </div>
                 <footer>
                     <button name="action_confirm_import"
                             string="Import"

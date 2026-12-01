@@ -22,6 +22,11 @@
             <field name="artist_id" optional="show"/>
             <field name="artist_display" optional="show"/>
             <field name="year"/>
+            <field name="medium_display" optional="show"/>
+            <field name="dimensions" optional="hide"/>
+            <field name="department" optional="show"/>
+            <field name="place_of_origin" optional="show"/>
+            <field name="is_public_domain" optional="show"/>
         </list>
         </field>
     </record>
@@ -69,12 +74,25 @@
         <field name="arch" type="xml">
         <form string="Artwork">
             <sheet>
-                <field name="image" widget="image" class="oe_avatar"/>
                 <group>
-                    <field name="name"/>
-                    <field name="artist_id"/>
-                    <field name="artist_display"/>
-                    <field name="external_id"/>
+                    <group>
+                        <field name="name"/>
+                        <field name="artist_id"/>
+                        <field name="artist_display"/>
+                        <field name="external_id"/>
+                        <field name="year"/>
+                        <field name="medium_display"/>
+                        <field name="dimensions"/>
+                        <field name="department"/>
+                        <field name="place_of_origin"/>
+                        <field name="is_public_domain"/>
+                    </group>
+                    <group>
+                        <field name="image"
+                               widget="image"
+                               class="art_gallery_artwork_image"
+                               options="{'size': [240, 320]}"/>
+                    </group>
                 </group>
                 <group>
                     <field name="description"/>
@@ -94,6 +112,15 @@
                 <field name="name"/>
                 <field name="artist_id"/>
                 <field name="artist_display"/>
+                <field name="medium_display"/>
+                <field name="dimensions"/>
+                <field name="department"/>
+                <field name="place_of_origin"/>
+                <filter name="public_domain" string="Public Domain" domain="[('is_public_domain', '=', True)]"/>
+                <group>
+                    <filter name="group_department" string="Department" context="{'group_by': 'department'}"/>
+                    <filter name="group_origin" string="Place of Origin" context="{'group_by': 'place_of_origin'}"/>
+                </group>
             </search>
         </field>
     </record>
@@ -104,7 +131,7 @@
         <field name="binding_model_id" ref="model_art_gallery_artwork"/>
         <field name="binding_view_types">list</field>
         <field name="state">code</field>
-        <field name="code">model.action_import_artworks()</field>
+        <field name="code">action = model.action_import_artworks()</field>
     </record>
 
     <!-- Action -->

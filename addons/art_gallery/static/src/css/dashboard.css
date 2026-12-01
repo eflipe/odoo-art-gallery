@@ -20,3 +20,17 @@
     color: #343a40; /* Color más oscuro al pasar el ratón */
     background-color: #e9ecef; /* Fondo sutil al pasar el ratón */
 }
+
+.art_gallery_artwork_image {
+    width: 240px;
+    max-width: 100%;
+    min-height: 120px;
+}
+
+.art_gallery_artwork_image img {
+    width: 240px;
+    height: 320px;
+    max-width: 100%;
+    object-fit: contain;
+    border-radius: 6px;
+}

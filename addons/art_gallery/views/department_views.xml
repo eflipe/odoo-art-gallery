@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_department_list" model="ir.ui.view">
+        <field name="name">art_gallery.department.list</field>
+        <field name="model">art_gallery.department</field>
+        <field name="arch" type="xml">
+            <list string="Departments" editable="bottom">
+                <field name="name"/>
+                <field name="external_id"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_department" model="ir.actions.act_window">
+        <field name="name">Departments</field>
+        <field name="res_model">art_gallery.department</field>
+        <field name="view_mode">list</field>
+    </record>
+</odoo>

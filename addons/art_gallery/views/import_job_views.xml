@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_import_job_list" model="ir.ui.view">
+        <field name="name">art_gallery.import_job.list</field>
+        <field name="model">art_gallery.import_job</field>
+        <field name="arch" type="xml">
+            <list string="Import Jobs" create="0">
+                <field name="name"/>
+                <field name="create_date"/>
+                <field name="limit"/>
+                <field name="fetched_count"/>
+                <field name="created_count"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'done'"
+                       decoration-danger="state == 'failed'"
+                       decoration-info="state == 'running'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_import_job_form" model="ir.ui.view">
+        <field name="name">art_gallery.import_job.form</field>
+        <field name="model">art_gallery.import_job</field>
+        <field name="arch" type="xml">
+            <form string="Import Job" create="0">
+                <header>
+                    <button name="action_retry" type="object" string="Retry"
+                            invisible="state != 'failed'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="year_from"/>
+                            <field name="year_to"/>
+                            <field name="limit"/>
+                            <field name="department_external_id"/>
+                        </group>
+                        <group>
+                            <field name="next_page"/>
+                            <field name="fetched_count"/>
+                            <field name="created_count"/>
+                        </group>
+                    </group>
+                    <field name="error_message" invisible="not error_message"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_import_job" model="ir.actions.act_window">
+        <field name="name">Import Jobs</field>
+        <field name="res_model">art_gallery.import_job</field>
+        <field name="view_mode">list,form</field>
+    </record>
+</odoo>

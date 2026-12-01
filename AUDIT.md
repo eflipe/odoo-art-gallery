@@ -20,7 +20,7 @@ El manifiesto declara la versión `19.0.1.0.1`, como aplicación instalable, con
 - `web`
 - Paquete Python `requests`
 
-Carga permisos, el wizard de importación, las vistas de artistas y obras, los dos dashboards y los menús. Sus assets de backend incluyen CSS, JavaScript y plantillas OWL.
+Carga permisos, el wizard de importación, las vistas de artistas, obras, departamentos y trabajos de importación, el cron de procesamiento, los dos dashboards y los menús. Sus assets de backend incluyen CSS, JavaScript y plantillas OWL.
 
 ### Modelo `art_gallery.artist`
 
@@ -70,30 +70,75 @@ Representa una obra importada o registrada manualmente.
 | `image` | `Binary`, adjunto | Imagen local descargada. |
 | `image_url` | `Char` | URL de origen. |
 | `year` | `Integer` | Año. |
+| `medium_display` | `Char` | Técnica o material devuelto por la API. |
+| `dimensions` | `Char` | Dimensiones textuales de la obra. |
+| `department` | `Char` | Nombre del departamento devuelto por la API. |
+| `place_of_origin` | `Char` | Lugar de origen. |
+| `is_public_domain` | `Boolean` | Indica si la obra es de dominio público. |
 
 `artist_name` y `artist_display` siguen presentes, pero la relación funcional y las nuevas ventas utilizan `artist_id`.
 
 La restricción Odoo 19 `UNIQUE(external_id)` impide que dos obras compartan el mismo identificador externo cuando éste tiene valor.
 
+Los nuevos metadatos se muestran en las vistas de lista y formulario. La búsqueda permite buscarlos y filtrar por obras de dominio público, y agrupar por departamento o lugar de origen. El formulario presenta la imagen con mayor tamaño y en una columna separada de los detalles.
+
+### Modelo `art_gallery.department`
+
+Representa los departamentos de la colección encontrados durante la importación.
+
+| Campo | Tipo | Comportamiento |
+|---|---|---|
+| `name` | `Char`, requerido | Nombre del departamento. |
+| `external_id` | `Char`, indexado | Identificador del departamento en la API. |
+
+Durante la creación de una obra, el importador crea el departamento cuando recibe simultáneamente `department_id` y `department_title` y todavía no existe un registro con ese `external_id`.
+
+La interfaz ofrece una lista editable y un menú `Departments`.
+
+### Modelo `art_gallery.import_job`
+
+Representa una importación asincrónica solicitada por el usuario.
+
+| Campo | Tipo | Comportamiento |
+|---|---|---|
+| `year_from` / `year_to` | `Integer` | Límites opcionales del rango de años. |
+| `has_year_from` / `has_year_to` | `Boolean` | Conservan la presencia de filtros, incluido el año `0`. |
+| `limit` | `Integer`, requerido | Cantidad máxima solicitada para el trabajo. |
+| `department_external_id` | `Char` | ID externo usado como filtro opcional de departamento. |
+| `state` | `Selection` | `pending`, `running`, `done` o `failed`. |
+| `next_page` | `Integer`, por defecto `1` | Próxima página que debe procesarse. |
+| `fetched_count` | `Integer` | Resultados procesados o contabilizados. |
+| `created_count` | `Integer` | Obras nuevas creadas. |
+| `error_message` | `Text` | Error persistido para diagnósticos y reintentos. |
+
+El cron `Art Gallery: process import jobs` procesa el trabajo abierto más antiguo y limita cada ejecución a un presupuesto aproximado de 60 segundos. Si quedan trabajos, se vuelve a disparar. Los fallos del proceso marcan el trabajo como `failed`; `action_retry()` lo devuelve a `pending`.
+
+El menú `Import Jobs` permite seguir el progreso, revisar errores y reintentar trabajos fallidos.
+
 ### Importación desde la API
 
-`action_import_artworks(year_from=None, year_to=None, limit=10)`:
+`action_import_artworks(year_from=None, year_to=None, limit=10, department_id=None)` ya no realiza la descarga dentro de la petición web. Crea un `art_gallery.import_job`, dispara el cron y devuelve una notificación de que la importación quedó en cola.
+
+El trabajo ejecuta la importación con estas reglas:
 
 1. Consulta `https://api.artic.edu/api/v1/artworks/search`.
-2. Solicita `id`, `title`, `artist_title`, `artist_display`, `image_id` y `date_start`.
-3. Añade filtros opcionales por rango de años.
-4. Omite cualquier obra cuyo `external_id` ya exista.
-5. Busca un artista por nombre exacto, incluyendo artistas archivados mediante `active_test=False`.
-6. Crea el artista si no lo encuentra.
-7. Garantiza que el artista tenga `partner_id`.
-8. Descarga la imagen desde IIIF cuando existe `image_id`.
-9. Crea la obra conservando `artist_id`, `artist_name` y `artist_display`.
+2. Solicita lotes de 100 resultados mediante páginas consecutivas.
+3. Solicita los campos `id`, `title`, `artist_title`, `artist_display`, `image_id`, `date_start`, `medium_display`, `dimensions`, `department_id`, `department_title`, `place_of_origin` e `is_public_domain`.
+4. Añade filtros opcionales `date_start` desde/hasta. Los indicadores booleanos permiten tratar el año `0` como un valor real.
+5. Si se seleccionó departamento, envía `query[term][department_id]`.
+6. Detiene la búsqueda al alcanzar el `limit`, recibir una página vacía o parcial, o superar la página 10. La API limita una búsqueda a un máximo de 1.000 resultados.
+7. Espera un segundo entre páginas para respetar el límite de peticiones de la API.
+8. Usa `time.monotonic()` para detener el procesamiento antes de superar el presupuesto temporal del cron.
+9. Omite una obra cuyo `external_id` ya exista, lo que permite reintentar páginas parcialmente procesadas sin duplicados.
+10. Busca o crea artista, departamento y contacto asociado.
+11. Descarga la imagen desde IIIF cuando existe `image_id`.
+12. Crea la obra con todos los metadatos de la respuesta.
 
-Los errores de la petición principal se registran en el log y devuelven `False`. El fallo al descargar una imagen se registra y no impide crear la obra.
+`_import_items()` confirma cada 25 obras nuevas para conservar el progreso ante un timeout. Si se agota el presupuesto a mitad de una página, no avanza `next_page`; el siguiente cron repite esa página y `external_id` evita duplicados.
 
-El método usa por defecto `limit=10`, y el wizard de importación usa `5` como valor predeterminado.
+Un error HTTP de la API marca el trabajo como fallido. El fallo al descargar una imagen se registra, pero la obra se crea sin imagen.
 
-**Límite de 100:** actualmente no hay una validación en el modelo ni en el wizard que limite a 100 el parámetro enviado a la API. `limit` puede recibirse con otro valor y se copia a los parámetros de la petición. Por tanto, un máximo de 100 no está implementado como regla local del proyecto. Si el servicio externo impone ese límite, la aplicación depende del comportamiento de la API y debería añadir una validación explícita `1 <= limit <= 100`.
+**Límite de 1.000:** la paginación sólo permite páginas 1 a 10 de 100 resultados para una misma consulta. Para colecciones mayores deben usarse varios trabajos con rangos de años no superpuestos o filtros por departamento.
 
 ### Dashboards
 
@@ -104,13 +149,22 @@ El método usa por defecto `limit=10`, y el wizard de importación usa `5` como 
 
 ### Wizard de importación
 
-`art_gallery.import_wizard` es transitorio y solicita año inicial, año final y cantidad. `action_confirm_import()` delega en `action_import_artworks()` y cierra el modal.
+`art_gallery.import_wizard` es transitorio y solicita año inicial, año final, cantidad y departamento opcional.
+
+`action_confirm_import()` pasa al método de importación el `external_id` del departamento seleccionado y devuelve la notificación generada por la cola. Todas las importaciones pasan ahora por `art_gallery.import_job`, incluso para cantidades pequeñas.
+
+El formulario muestra:
+
+- fechas de aproximadamente 3000 a. C. hasta la actualidad;
+- el uso de valores negativos para fechas antes de la era común;
+- el límite de 1.000 resultados por búsqueda;
+- la recomendación de dividir intervalos sin solapamientos y filtrar por departamento.
 
 ### Permisos y vistas
 
-Los usuarios internos (`base.group_user`) tienen lectura, escritura, creación y eliminación sobre artistas, obras y wizard de importación.
+Los usuarios internos (`base.group_user`) tienen lectura, escritura, creación y eliminación sobre artistas, obras, departamentos, trabajos de importación y wizard.
 
-Las vistas incluyen listas, kanban, formularios, búsquedas, filtros de artistas archivados o con más de cinco obras, botones de importación y menús `Artworks`, `Artists`, `Gallery Dashboard` y `Dashboard (TS)`.
+Las vistas incluyen listas, kanban, formularios, búsquedas, filtros de artistas archivados o con más de cinco obras, metadatos ampliados, botones de importación y menús `Artworks`, `Artists`, `Departments`, `Import Jobs`, `Gallery Dashboard` y `Dashboard (TS)`.
 
 ## 2. Módulo `art_marketplace`
 
