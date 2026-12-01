@@ -200,6 +200,27 @@ class ArtworkSale(models.Model):
         if not sales:
             return
 
+        product_record = self.env.ref(
+            'art_marketplace.product_obra_arte',
+            raise_if_not_found=False,
+        ) or self.env.ref(
+            '__custom__.art_marketplace.product_obra_arte',
+            raise_if_not_found=False,
+        )
+        if product_record and product_record._name == 'product.template':
+            product = product_record.product_variant_id
+        elif product_record and product_record._name == 'product.product':
+            product = product_record
+        else:
+            product = self.env['product.product']
+
+        if not product:
+            raise UserError(
+                "El producto 'Obra de Arte' no está configurado correctamente. "
+                "Se esperaba el External ID "
+                "'art_marketplace.product_obra_arte'."
+            )
+
         vals = {
             'state': 'sold',
             'sale_date': fields.Date.context_today(self),
@@ -222,6 +243,7 @@ class ArtworkSale(models.Model):
                 'invoice_line_ids': [
                     (0, 0, {
                         'name': f"Venta de obra: {sale.artwork_id.name}",
+                        'product_id': product.id,
                         'quantity': 1,
                         'price_unit': sale.price,
                     }),

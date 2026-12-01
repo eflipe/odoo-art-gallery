@@ -14,6 +14,7 @@
     ],
     'data': [
         'security/ir.model.access.csv',
+        'data/product_data.xml',
         'views/artwork_sale_views.xml',
         'views/purchase_request_views.xml',
         'wizard/sell_artwork_wizard_views.xml',
