@@ -182,8 +182,68 @@ class Artwork(models.Model):
         }
 
     @api.model
-    def get_dashboard_data(self, year_from=None, year_to=None):
-        """Return a list of artworks formatted for the dashboard."""
+    def get_dashboard_charts_data(self):
+        """Return aggregated artwork counts by department and top 5 artists."""
+        # En Odoo 17+/19, _read_group recibe groupby y aggregates explícitos y
+        # devuelve una lista de tuplas (valor_grupo, cantidad).
+        dept_groups = self._read_group(
+            domain=[],
+            groupby=['department'],
+            aggregates=['__count'],
+        )
+        dept_counts = {}
+        for dept, count in dept_groups:
+            dept_name = (dept or '').strip()
+            if not dept_name or 'unknown' in dept_name.lower() or 'unspecified' in dept_name.lower():
+                label = 'Otros'
+            else:
+                label = dept_name
+            dept_counts[label] = dept_counts.get(label, 0) + count
+
+        by_department = [
+            {'name': name, 'count': count}
+            for name, count in sorted(dept_counts.items(), key=lambda item: item[1], reverse=True)
+        ]
+
+        # Para campos Many2one, cada tupla devuelve (recordset, count).
+        # Excluimos nombres desconocidos para que el Top 5 represente artistas reales.
+        artist_groups = self._read_group(
+            domain=[],
+            groupby=['artist_id'],
+            aggregates=['__count'],
+        )
+        artist_counts = {}
+        for artist, count in artist_groups:
+            artist_name = (artist.name or '').strip() if artist else ''
+            normalized_name = artist_name.lower()
+            if (
+                not artist_name
+                or 'unknown' in normalized_name
+                or 'desconocido' in normalized_name
+            ):
+                continue
+            artist_counts[artist_name] = artist_counts.get(artist_name, 0) + count
+
+        top_artists = [
+            {'name': name, 'count': count}
+            for name, count in sorted(artist_counts.items(), key=lambda item: item[1], reverse=True)[:5]
+        ]
+
+        return {
+            'by_department': by_department,
+            'top_artists': top_artists,
+        }
+
+    @api.model
+    def get_dashboard_data(
+        self,
+        year_from=None,
+        year_to=None,
+        artist_id=None,
+        limit=20,
+        offset=0,
+    ):
+        """Return paginated artworks and total count formatted for the dashboard."""
 
         # Intentar convertir a entero. Si el usuario escribió letras, lanzará error.
         try:
@@ -199,13 +259,26 @@ class Artwork(models.Model):
         except (ValueError, TypeError):
             raise ValidationError("Los años deben ser números enteros. No se permiten letras ni símbolos.")
 
+        limit = max(1, int(limit or 20))
+        offset = max(0, int(offset or 0))
+
         domain = []
         if year_from:
             domain.append(('year', '>=', year_from))
         if year_to:
             domain.append(('year', '<=', year_to))
+        if artist_id not in (None, '', False):
+            try:
+                # El <select> envía el ID como string; los campos Many2one
+                # deben compararse con el identificador entero correspondiente.
+                artist_id = int(artist_id)
+            except (TypeError, ValueError):
+                raise ValidationError("El artista seleccionado no es válido.")
+            domain.append(('artist_id', '=', artist_id))
 
-        artworks = self.search(domain, limit=50, order='year asc')
+        total = self.search_count(domain)
+        # Incluimos id asc como desempate para que la paginación con LIMIT/OFFSET sea determinística.
+        artworks = self.search(domain, offset=offset, limit=limit, order='year asc, id asc')
         result = []
         for artwork in artworks:
             result.append({
@@ -215,4 +288,7 @@ class Artwork(models.Model):
                 'year': artwork.year,
                 'image': artwork.image.decode('utf-8') if artwork.image else None,
             })
-        return result
+        return {
+            'total': total,
+            'artworks': result,
+        }

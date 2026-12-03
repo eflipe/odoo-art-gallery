@@ -71,6 +71,17 @@ class Artist(models.Model):
         for artist in self:
             artist.artwork_count = len(artist.artwork_ids)
 
+    @api.model
+    def get_artists_with_artworks(self):
+        """Return dropdown options only for artists linked to at least one artwork."""
+        # artwork_count está almacenado, por lo que PostgreSQL puede filtrar directamente
+        # sin calcular relaciones One2many ni traer artistas que el desplegable no utilizará.
+        return self.search_read(
+            [('artwork_count', '>', 0)],
+            ['name'],
+            order='name asc',
+        )
+
     def action_view_artworks(self):
         self.ensure_one()
         return {

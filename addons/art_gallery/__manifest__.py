@@ -15,18 +15,16 @@
         'views/import_job_cron.xml',
         'views/artist_views.xml',
         'views/artwork_views.xml',
-        'views/dashboard_views.xml',
         'views/dashboard_ts_views.xml', 
         'views/art_gallery_menus.xml',
     ],
     'assets': {
         'web.assets_backend': [
-            'art_gallery/static/src/js/dashboard.js',
-            'art_gallery/static/src/xml/dashboard.xml',
+            'art_gallery/static/src/js/analytics.js',
+            'art_gallery/static/src/xml/analytics.xml',
             'art_gallery/static/src/css/dashboard.css',
-            # 'art_gallery/static/src/dashboard_ts/dashboard_ts.ts',    # nuevo
-            'art_gallery/static/src/dashboard_ts/dashboard_ts.js',    # nuevo
-            'art_gallery/static/src/dashboard_ts/dashboard_ts.xml',   # nuevo
+            'art_gallery/static/src/dashboard_ts/dashboard_ts.js',
+            'art_gallery/static/src/dashboard_ts/dashboard_ts.xml',
         ],
     },
     'external_dependencies': {

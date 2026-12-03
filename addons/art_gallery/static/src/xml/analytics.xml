@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="art_gallery.AnalyticsTemplate">
+        <div class="o_content container-fluid p-4" style="height: 100%; overflow-y: auto;">
+            <h1 class="mb-4">Gallery Analytics</h1>
+
+            <div class="row mb-4">
+                <div class="col-md-6 mb-3 mb-md-0">
+                    <div class="card shadow-sm h-100">
+                        <div class="card-header bg-white">
+                            <h5 class="card-title mb-0">Obras por Departamento</h5>
+                        </div>
+                        <div class="card-body" style="height: 360px; position: relative;">
+                            <canvas id="departmentChart" t-ref="departmentChart"/>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="card shadow-sm h-100">
+                        <div class="card-header bg-white">
+                            <h5 class="card-title mb-0">Top 5 Artistas</h5>
+                        </div>
+                        <div class="card-body" style="height: 360px; position: relative;">
+                            <canvas id="artistChart" t-ref="artistChart"/>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </t>
+</templates>

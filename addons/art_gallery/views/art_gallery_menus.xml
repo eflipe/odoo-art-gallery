@@ -1,9 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
+    <record id="action_art_gallery_analytics" model="ir.actions.client">
+        <field name="name">Gallery Analytics</field>
+        <field name="tag">art_gallery.analytics</field>
+    </record>
+
+    <!-- Elimina registros persistidos del Client Action antiguo al actualizar el módulo. -->
+    <delete id="menu_art_gallery_dashboard" model="ir.ui.menu"/>
+    <delete id="action_art_gallery_dashboard" model="ir.actions.client"/>
+
     <menuitem id="menu_art_gallery_root"
               name="Art Gallery"
               web_icon="art_gallery,static/description/icon.png"
               sequence="10"/>
+
+    <menuitem id="menu_art_gallery_analytics"
+              name="Analytics"
+              parent="menu_art_gallery_root"
+              action="action_art_gallery_analytics"
+              sequence="4"/>
 
     <menuitem id="menu_artwork"
               name="Artworks"
