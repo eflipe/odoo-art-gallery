@@ -142,10 +142,16 @@ Un error HTTP de la API marca el trabajo como fallido. El fallo al descargar una
 
 ### Dashboards
 
-- `get_gallery_data(offset=0, limit=10)` entrega total y página ordenada por ID descendente.
-- `get_dashboard_data(year_from=None, year_to=None)` valida que los años sean enteros, filtra por año, ordena y devuelve hasta 50 obras.
-- El dashboard JavaScript incluye paginación.
-- El dashboard TypeScript/JavaScript ofrece filtros de año y validación de rangos.
+El módulo expone dos Client Actions independientes:
+
+- `action_art_gallery_dashboard_ts`: muestra la galería visual OWL con filtros por artista y año, y paginación del catálogo.
+- `action_art_gallery_analytics`: muestra el dashboard analítico con gráficos Chart.js de obras por departamento y top artistas. Ambos gráficos admiten filtros interactivos por año.
+
+Métodos Python relacionados:
+
+- `get_gallery_data(offset=0, limit=10)` entrega el total y una página ordenada por ID descendente.
+- `get_dashboard_data(year_from=None, year_to=None, artist_id=None, limit=20, offset=0)` valida los filtros, permite combinar artista y rango de años, y devuelve una página ordenada del catálogo.
+- `get_dashboard_charts_data(year_from=None, year_to=None)` valida el rango recibido y acepta `year_from` y `year_to` para filtrar los datos agregados usados por ambos gráficos analíticos.
 
 ### Wizard de importación
 
