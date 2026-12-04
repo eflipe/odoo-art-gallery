@@ -182,12 +182,31 @@ class Artwork(models.Model):
         }
 
     @api.model
-    def get_dashboard_charts_data(self):
+    def get_dashboard_charts_data(self, year_from=None, year_to=None):
         """Return aggregated artwork counts by department and top 5 artists."""
+        try:
+            if year_from is not None and str(year_from).strip() != '':
+                year_from = int(year_from)
+            else:
+                year_from = None
+
+            if year_to is not None and str(year_to).strip() != '':
+                year_to = int(year_to)
+            else:
+                year_to = None
+        except (ValueError, TypeError):
+            raise ValidationError("Los años deben ser números enteros. No se permiten letras ni símbolos.")
+
+        domain = []
+        if year_from:
+            domain.append(('year', '>=', year_from))
+        if year_to:
+            domain.append(('year', '<=', year_to))
+
         # En Odoo 17+/19, _read_group recibe groupby y aggregates explícitos y
         # devuelve una lista de tuplas (valor_grupo, cantidad).
         dept_groups = self._read_group(
-            domain=[],
+            domain=domain,
             groupby=['department'],
             aggregates=['__count'],
         )
@@ -208,7 +227,7 @@ class Artwork(models.Model):
         # Para campos Many2one, cada tupla devuelve (recordset, count).
         # Excluimos nombres desconocidos para que el Top 5 represente artistas reales.
         artist_groups = self._read_group(
-            domain=[],
+            domain=domain,
             groupby=['artist_id'],
             aggregates=['__count'],
         )

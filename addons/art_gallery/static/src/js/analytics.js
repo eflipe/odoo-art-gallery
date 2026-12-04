@@ -6,51 +6,97 @@ import { useService } from "@web/core/utils/hooks";
 
 export class ArtGalleryAnalytics extends Component {
     setup() {
-        // Servicio ORM de Odoo para invocar métodos @api.model del backend.
+        /*
+         * El ciclo de vida de este componente tiene tres momentos importantes:
+         * 1. setup() prepara servicios, estado reactivo y referencias antes del render.
+         * 2. onWillStart() carga dependencias y datos antes del primer render completo.
+         * 3. onMounted() trabaja con el DOM ya existente; aquí los <canvas> sí se pueden usar.
+         *
+         * Este orden importa porque Chart.js necesita nodos DOM reales, mientras que
+         * la carga de datos puede comenzar antes de que esos nodos sean creados.
+         */
         this.orm = useService("orm");
-        // useRef conecta los atributos t-ref del XML con los elementos <canvas> reales del DOM.
+
+        // useRef vincula estos objetos con los t-ref de la plantilla. Su propiedad `el`
+        // queda disponible cuando OWL monta el componente; durante setup() aún no.
         this.departmentChartRef = useRef("departmentChart");
         this.artistChartRef = useRef("artistChart");
-        // Guardamos las instancias de Chart.js para destruirlas al desmontar o redibujar.
+
+        // Chart.js mantiene estado interno y listeners, por eso conservamos cada
+        // instancia: destruirla correctamente es más seguro que reemplazar el canvas.
         this.departmentChartInstance = null;
         this.artistChartInstance = null;
 
+        /*
+         * useState convierte este objeto en estado reactivo. OWL detectará los cambios
+         * usados por la plantilla y volverá a renderizarla automáticamente. Chart.js
+         * no conoce esa reactividad, por eso sus gráficos se actualizan explícitamente
+         * desde loadChartData() mediante renderCharts().
+         */
         this.state = useState({
             chartData: { by_department: [], top_artists: [] },
             isLoading: true,
+            yearFrom: null,
+            yearTo: null,
         });
 
-        // 1. onWillStart se ejecuta ANTES de insertar el template en el DOM.
-        // OWL espera a que esta promesa resuelva antes de renderizar por primera vez.
+        /*
+         * Los hooks registran código para un momento concreto del ciclo de vida.
+         * OWL espera esta promesa antes del montaje inicial, evitando que la vista
+         * aparezca con una carga asíncrona incompleta.
+         */
         onWillStart(async () => {
-            // Carga Chart.js bajo demanda solo cuando el usuario abre la vista Analytics.
             await loadJS("/web/static/lib/Chart/Chart.js");
             try {
-                this.state.chartData = await this.orm.call(
-                    "art_gallery.artwork",
-                    "get_dashboard_charts_data",
-                    []
-                );
+                await this.loadChartData();
             } finally {
                 this.state.isLoading = false;
             }
         });
 
-        // 2. onMounted se dispara DESPUÉS de que OWL inserta los <canvas> en el DOM real.
-        // Aquí ambos nodos ya existen y tienen dimensiones, por lo que Chart.js puede dibujar sin setTimeout.
+        // En este punto los t-ref ya apuntan a nodos con dimensiones reales, condición
+        // necesaria para que Chart.js pueda dibujar sin temporizadores arbitrarios.
         onMounted(() => {
             this.renderCharts();
         });
 
-        // 3. onWillUnmount limpia las instancias de Chart.js al salir de la pantalla para evitar fugas de memoria.
+        // Al abandonar la vista liberamos los eventos y observadores creados por Chart.js.
         onWillUnmount(() => {
             this.departmentChartInstance?.destroy();
             this.artistChartInstance?.destroy();
         });
     }
 
+    async loadChartData() {
+        // El cuarto argumento de orm.call contiene los kwargs que recibe el método
+        // Python. Si el usuario deja un filtro vacío, null llega como None al backend.
+        this.state.chartData = await this.orm.call(
+            "art_gallery.artwork",
+            "get_dashboard_charts_data",
+            [],
+            {
+                year_from: this.state.yearFrom,
+                year_to: this.state.yearTo,
+            }
+        );
+        // Cambiar el estado actualiza la plantilla, pero no el canvas: Chart.js mantiene
+        // una representación propia, así que debemos sincronizarlo explícitamente.
+        this.renderCharts();
+    }
+
+    async onApplyFilter() {
+        await this.loadChartData();
+    }
+
+    async onClearFilter() {
+        this.state.yearFrom = null;
+        this.state.yearTo = null;
+        await this.loadChartData();
+    }
+
     renderCharts() {
-        // Verificación defensiva por si Chart.js no estuviera disponible en window.
+        // loadChartData() también se ejecuta antes del montaje inicial. Si la librería
+        // aún no está disponible, onMounted() realizará el primer dibujo posteriormente.
         if (!window.Chart) {
             return;
         }
@@ -59,12 +105,22 @@ export class ArtGalleryAnalytics extends Component {
         const artistCanvas = this.artistChartRef.el;
 
         if (deptCanvas) {
-            // Destruir la instancia previa evita el error "Canvas is already in use" si se vuelve a dibujar.
+            /*
+             * Chart.js registra observadores, eventos y su propio estado en el canvas.
+             * .destroy() libera todo eso; sin este paso, crear otro gráfico sobre el
+             * mismo nodo puede dejar dos instancias compitiendo por él o producir
+             * "Canvas is already in use". Por eso no hace falta borrar el HTML.
+             */
             this.departmentChartInstance?.destroy();
             const deptData = this.state.chartData.by_department || [];
             this.departmentChartInstance = new window.Chart(deptCanvas, {
                 type: "doughnut",
                 data: {
+                    /*
+                     * map() recorre un array sin modificarlo y devuelve otro con un valor
+                     * por elemento. El backend entrega objetos { name, count }, mientras
+                     * Chart.js necesita arrays separados de etiquetas y de cantidades.
+                     */
                     labels: deptData.map((d) => d.name),
                     datasets: [
                         {
@@ -96,6 +152,7 @@ export class ArtGalleryAnalytics extends Component {
         }
 
         if (artistCanvas) {
+            // Aplicamos el mismo contrato de ciclo de vida para el segundo canvas.
             this.artistChartInstance?.destroy();
             const artistData = this.state.chartData.top_artists || [];
             this.artistChartInstance = new window.Chart(artistCanvas, {
