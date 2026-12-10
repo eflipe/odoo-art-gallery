@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_artwork_kanban_marketplace" model="ir.ui.view">
+        <field name="name">art_gallery.artwork.kanban.marketplace</field>
+        <field name="model">art_gallery.artwork</field>
+        <field name="inherit_id" ref="art_gallery.view_artwork_kanban"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[hasclass('oe_kanban_details')]" position="inside">
+                <button name="action_create_sale"
+                        type="object"
+                        string="Publicar"
+                        class="btn btn-sm btn-primary mt-2"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>
