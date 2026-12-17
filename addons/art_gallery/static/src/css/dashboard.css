@@ -11,3 +11,61 @@
     object-fit: contain;
     border-radius: 6px;
 }
+
+.art_gallery_related_heading {
+    margin-bottom: 16px;
+}
+
+.art_gallery_related_heading h2 {
+    margin-bottom: 4px;
+}
+
+.art_gallery_related_artworks {
+    margin-bottom: 24px;
+}
+
+.art_gallery_related_artworks .o_kanban_renderer {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 16px;
+}
+
+.art_gallery_related_artworks .o_kanban_record {
+    width: auto;
+    margin: 0;
+    border: 1px solid #dee2e6;
+    border-radius: 8px;
+    box-shadow: 0 2px 6px rgb(0 0 0 / 8%);
+    overflow: hidden;
+}
+
+.art_gallery_related_card {
+    min-height: 100%;
+    background: #fff;
+}
+
+.art_gallery_related_image,
+.art_gallery_related_image img {
+    display: block;
+    width: 100%;
+    height: 180px;
+    object-fit: contain;
+    background: #f8f9fa;
+}
+
+.art_gallery_related_content {
+    padding: 12px;
+}
+
+.art_gallery_related_title {
+    display: -webkit-box;
+    margin-bottom: 6px;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.art_gallery_embedding_details {
+    padding-top: 16px;
+    border-top: 1px solid #dee2e6;
+}

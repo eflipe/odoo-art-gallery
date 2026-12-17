@@ -1,17 +1,20 @@
 import base64
+import hashlib
+import json
 import logging
 import time
 
 import requests
 
 from odoo import api, fields, models
-from odoo.exceptions import ValidationError
+from odoo.exceptions import UserError, ValidationError
 
 _logger = logging.getLogger(__name__)
 
 API_HEADERS = {
     'AIC-User-Agent': 'ArtGalleryOdooModule (tu-email@ejemplo.com)',
 }
+
 
 class Artwork(models.Model):
     _name = 'art_gallery.artwork'
@@ -35,12 +38,315 @@ class Artwork(models.Model):
     department = fields.Char(string='Department')
     place_of_origin = fields.Char(string='Place of Origin')
     is_public_domain = fields.Boolean(string='Public Domain')
+    embedding = fields.Text(string='Embedding', readonly=True)
+    embedding_status = fields.Selection(
+        [
+            ('pending', 'Pending'),
+            ('done', 'Generated'),
+            ('error', 'Error'),
+        ],
+        string='Embedding Status',
+        default='pending',
+        required=True,
+        readonly=True,
+        index=True,
+    )
+    embedding_date = fields.Datetime(string='Embedding Date', readonly=True)
+    embedding_source_hash = fields.Char(
+        string='Embedding Source Hash',
+        readonly=True,
+    )
+    embedding_error = fields.Text(string='Embedding Error', readonly=True)
+    related_artwork_ids = fields.Many2many(
+        'art_gallery.artwork',
+        relation='art_gallery_artwork_related_rel',
+        column1='artwork_id',
+        column2='related_artwork_id',
+        compute='_compute_related_artworks',
+        string='Related Artworks',
+    )
 
     # Nueva sintaxis para Odoo 19
     _external_id_unique = models.Constraint(
         'UNIQUE(external_id)',
         'This artwork has already been imported.',
     )
+
+    @staticmethod
+    def _cosine_similarity(vector_a, vector_b):
+        """Return the cosine similarity between two equally sized vectors."""
+        if len(vector_a) != len(vector_b) or not vector_a:
+            return 0.0
+        norm_a = sum(value * value for value in vector_a) ** 0.5
+        norm_b = sum(value * value for value in vector_b) ** 0.5
+        if not norm_a or not norm_b:
+            return 0.0
+        dot_product = sum(
+            value_a * value_b
+            for value_a, value_b in zip(vector_a, vector_b)
+        )
+        return dot_product / (norm_a * norm_b)
+
+    def _get_embedding_text(self):
+        """Build the textual content that Ollama converts into an embedding."""
+        self.ensure_one()
+        return (
+            f"{self.name} by {self.artist_id.name}. "
+            f"{self.medium_display or ''}. {self.description or ''}. "
+            f"Year: {self.year or ''}"
+        )
+
+    def _get_embedding_source_hash(self):
+        """Return a stable hash identifying the current embedding source."""
+        self.ensure_one()
+        return hashlib.sha256(
+            self._get_embedding_text().encode('utf-8'),
+        ).hexdigest()
+
+    def _generate_and_store_embedding(self):
+        """Request one Ollama embedding and persist it with its metadata.
+
+        Raise the request or validation exception so callers can present or
+        record the failure according to whether they are UI- or cron-driven.
+        """
+        self.ensure_one()
+        config = self.env['ir.config_parameter'].sudo()
+        ollama_url = config.get_param(
+            'art_gallery.ollama_url',
+            'http://ollama:11434/api/embed',
+        )
+        ollama_model = config.get_param(
+            'art_gallery.ollama_model',
+            'all-minilm',
+        )
+        source_hash = self._get_embedding_source_hash()
+        response = requests.post(
+            ollama_url,
+            json={'model': ollama_model, 'input': self._get_embedding_text()},
+            timeout=15,
+        )
+        response.raise_for_status()
+        payload = response.json()
+        embeddings = (
+            payload.get('embeddings')
+            if isinstance(payload, dict)
+            else None
+        )
+        if not embeddings or not isinstance(embeddings[0], list):
+            raise ValueError('The Ollama response does not contain an embedding.')
+        embedding = embeddings[0]
+        if len(embedding) != 384:
+            raise ValueError(
+                f'The Ollama response returned {len(embedding)} dimensions instead of 384.'
+            )
+        if not all(isinstance(value, (int, float)) for value in embedding):
+            raise ValueError('The Ollama response contains non-numeric values.')
+        self.write({
+            'embedding': json.dumps(embedding),
+            'embedding_status': 'done',
+            'embedding_date': fields.Datetime.now(),
+            'embedding_source_hash': source_hash,
+            'embedding_error': False,
+        })
+
+    def action_generate_embedding(self):
+        """Generate the current artwork embedding and notify the user."""
+        self.ensure_one()
+        try:
+            self._generate_and_store_embedding()
+        except requests.exceptions.RequestException as exc:
+            _logger.warning('Could not generate an artwork embedding: %s', exc)
+            self.write({
+                'embedding_status': 'error',
+                'embedding_error': str(exc),
+            })
+            raise UserError(
+                'Ollama did not respond. Check that the service is available and try again.'
+            ) from exc
+        except (TypeError, ValueError, json.JSONDecodeError) as exc:
+            _logger.warning('Invalid embedding response from Ollama: %s', exc)
+            self.write({
+                'embedding_status': 'error',
+                'embedding_error': str(exc),
+            })
+            raise UserError(
+                'Ollama returned an invalid embedding. Check the configured model and endpoint.'
+            ) from exc
+
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'title': 'Embedding generated',
+                'message': 'Related artworks can now be calculated for this artwork.',
+                'type': 'success',
+            },
+        }
+
+    def write(self, vals):
+        """Invalidate generated embeddings when semantic source fields change."""
+        source_fields = {
+            'name',
+            'artist_id',
+            'medium_display',
+            'description',
+            'year',
+        }
+        if source_fields.intersection(vals):
+            vals = dict(vals)
+            vals.update({
+                'embedding': False,
+                'embedding_status': 'pending',
+                'embedding_date': False,
+                'embedding_source_hash': False,
+                'embedding_error': False,
+            })
+        return super().write(vals)
+
+    @api.model
+    def _cron_generate_embeddings(self, batch_size=25, process_all=False):
+        """Generate embeddings and commit progress after every batch.
+
+        Process one batch by default. When ``process_all`` is true, continue
+        through all pending records, stopping if Ollama becomes unavailable.
+        Error records are retried once after pending records are exhausted.
+        """
+        started_at = fields.Datetime.now()
+        pending_count = self.search_count([
+            ('embedding_status', 'in', ('pending', 'error')),
+        ])
+        _logger.info(
+            'Embedding cron started at %s with %s pending records.',
+            started_at,
+            pending_count,
+        )
+        success_count = 0
+        error_count = 0
+        errors_retried = False
+        processed_batches = 0
+
+        while True:
+            pending = self.search(
+                [('embedding_status', '=', 'pending')],
+                order='id',
+                limit=batch_size,
+            )
+            retrying_errors = False
+            if not pending and not errors_retried:
+                pending = self.search(
+                    [('embedding_status', '=', 'error')],
+                    order='id',
+                    limit=batch_size,
+                )
+                retrying_errors = bool(pending)
+                errors_retried = retrying_errors
+            if not pending:
+                break
+
+            batch_success_count = 0
+            batch_error_count = 0
+            ollama_unavailable = False
+            for artwork in pending:
+                try:
+                    with self.env.cr.savepoint():
+                        artwork._generate_and_store_embedding()
+                    batch_success_count += 1
+                except requests.exceptions.RequestException as exc:
+                    _logger.warning(
+                        'Ollama is unavailable while generating embedding '
+                        'for artwork %s: %s',
+                        artwork.id,
+                        exc,
+                    )
+                    artwork.write({
+                        'embedding_status': 'error',
+                        'embedding_error': str(exc),
+                    })
+                    batch_error_count += 1
+                    ollama_unavailable = True
+                    break
+                except (TypeError, ValueError, json.JSONDecodeError) as exc:
+                    _logger.warning(
+                        'Invalid embedding for artwork %s: %s',
+                        artwork.id,
+                        exc,
+                    )
+                    artwork.write({
+                        'embedding_status': 'error',
+                        'embedding_error': str(exc),
+                    })
+                    batch_error_count += 1
+
+            self.env.cr.commit()
+            processed_batches += 1
+            success_count += batch_success_count
+            error_count += batch_error_count
+            remaining_count = self.search_count([
+                ('embedding_status', 'in', ('pending', 'error')),
+            ])
+            _logger.info(
+                'Embedding batch %s committed: %s successful, %s errors, '
+                '%s records remaining.',
+                processed_batches,
+                batch_success_count,
+                batch_error_count,
+                remaining_count,
+            )
+
+            if ollama_unavailable or retrying_errors or not process_all:
+                break
+
+        _logger.info(
+            'Embedding cron finished at %s. Started with %s pending records; '
+            'processed %s batches with %s successes and %s errors.',
+            fields.Datetime.now(),
+            pending_count,
+            processed_batches,
+            success_count,
+            error_count,
+        )
+
+    @api.depends('embedding')
+    def _compute_related_artworks(self):
+        artworks_with_embeddings = self.search([('embedding', '!=', False)])
+        decoded_embeddings = {}
+        for artwork in artworks_with_embeddings:
+            try:
+                vector = json.loads(artwork.embedding)
+                if (
+                    isinstance(vector, list)
+                    and len(vector) == 384
+                    and all(isinstance(value, (int, float)) for value in vector)
+                ):
+                    decoded_embeddings[artwork.id] = vector
+            except (TypeError, ValueError, json.JSONDecodeError):
+                _logger.warning(
+                    'Ignoring invalid embedding stored for artwork %s.',
+                    artwork.id,
+                )
+
+        for artwork in self:
+            artwork_vector = decoded_embeddings.get(artwork.id)
+            if not artwork_vector:
+                artwork.related_artwork_ids = False
+                continue
+            similarities = []
+            for candidate in artworks_with_embeddings:
+                if candidate.id == artwork.id:
+                    continue
+                candidate_vector = decoded_embeddings.get(candidate.id)
+                if not candidate_vector:
+                    continue
+                similarity = self._cosine_similarity(
+                    artwork_vector,
+                    candidate_vector,
+                )
+                similarities.append((similarity, candidate.id))
+            similarities.sort(reverse=True)
+            artwork.related_artwork_ids = self.env['art_gallery.artwork'].browse([
+                candidate_id
+                for _similarity, candidate_id in similarities[:5]
+            ])
 
     def action_import_artworks(self, year_from=None, year_to=None, limit=10, department_id=None):
         """Queue an import job; a cron fetches and stores the artworks in batches.

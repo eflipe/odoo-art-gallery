@@ -20,7 +20,7 @@ El manifiesto declara la versión `19.0.1.0.1`, como aplicación instalable, con
 - `web`
 - Paquete Python `requests`
 
-Carga permisos, el wizard de importación, las vistas de artistas, obras, departamentos y trabajos de importación, el cron de procesamiento, los dos dashboards y los menús. Sus assets de backend incluyen CSS, JavaScript y plantillas OWL.
+Carga permisos, el wizard de importación, las vistas de artistas, obras, departamentos y trabajos de importación, los crons de importación y generación de embeddings, los dos dashboards y los menús. Sus assets de backend incluyen CSS, JavaScript y plantillas OWL. La generación semántica depende del servicio Ollama definido en `docker-compose.yml`.
 
 ### Modelo `art_gallery.artist`
 
@@ -75,12 +75,36 @@ Representa una obra importada o registrada manualmente.
 | `department` | `Char` | Nombre del departamento devuelto por la API. |
 | `place_of_origin` | `Char` | Lugar de origen. |
 | `is_public_domain` | `Boolean` | Indica si la obra es de dominio público. |
+| `embedding` | `Text`, solo lectura | Vector serializado de 384 dimensiones. |
+| `embedding_status` | `Selection`, indexado | Estado `pending`, `done` o `error`. |
+| `embedding_date` | `Datetime`, solo lectura | Fecha de la última generación correcta. |
+| `embedding_source_hash` | `Char`, solo lectura | Hash SHA-256 del texto utilizado para generar el vector. |
+| `embedding_error` | `Text`, solo lectura | Último error registrado durante la generación. |
+| `related_artwork_ids` | `Many2many`, calculado | Máximo de cinco obras relacionadas por similitud de coseno. |
 
 `artist_name` y `artist_display` siguen presentes, pero la relación funcional y las nuevas ventas utilizan `artist_id`.
 
 La restricción Odoo 19 `UNIQUE(external_id)` impide que dos obras compartan el mismo identificador externo cuando éste tiene valor.
 
 Los nuevos metadatos se muestran en las vistas de lista y formulario. La búsqueda permite buscarlos y filtrar por obras de dominio público, y agrupar por departamento o lugar de origen. El formulario presenta la imagen con mayor tamaño y en una columna separada de los detalles.
+
+Cuando cambian `name`, `artist_id`, `medium_display`, `description` o `year`, `write()` invalida el embedding anterior y devuelve la obra al estado `pending`.
+
+### Generación de embeddings
+
+El cron `Art Gallery: generate artwork embeddings` se ejecuta cada 10 minutos y llama a `_cron_generate_embeddings(process_all=True)`. El procesamiento:
+
+1. prioriza obras con estado `pending`;
+2. solicita a Ollama un embedding de 384 dimensiones mediante `/api/embed`;
+3. procesa tandas consecutivas de hasta 25 obras;
+4. confirma PostgreSQL una vez terminada cada tanda;
+5. registra en los logs el número de éxitos, errores y registros restantes;
+6. continúa con la siguiente tanda hasta vaciar la cola o encontrar un bloqueo operativo;
+7. procesa como máximo una tanda de reintentos con estado `error` después de agotar los pendientes.
+
+Si Ollama no responde, el cron marca la obra afectada como `error`, confirma la tanda parcial y detiene la ejecución para evitar ocupar el worker con más timeouts. Los errores de formato o validación se persisten por obra y el resto de la tanda continúa.
+
+`_cron_generate_embeddings()` mantiene `process_all=False` como valor predeterminado para ejecuciones limitadas a una sola tanda. El cron XML activa explícitamente `process_all=True`, de modo que en producción vacía toda la cola dentro de una ejecución, sin perder el progreso ya confirmado cada 25 registros.
 
 ### Modelo `art_gallery.department`
 
@@ -453,6 +477,8 @@ No hay controladores HTTP ni modelos persistentes propios.
 8. Impedir a nivel de modelo asignar compradores no procedentes de un ticket elegible, no sólo mediante el dominio del wizard.
 9. Hacer que `action_sell()` devuelva un error si una venta publicada carece de comprador, en vez de marcarla `sold` sin facturar.
 10. Añadir pruebas automáticas Odoo para doble facturación, comisiones, deduplicación, cierre y reversión de tickets, dominio del wizard e importación.
+11. Limitar recursos de CPU y memoria del contenedor Ollama para que el drenado completo de embeddings no compita agresivamente con Odoo o PostgreSQL.
+12. Añadir un límite configurable de duración o número de tandas al cron de embeddings para evitar que una cola excepcionalmente grande mantenga ocupado un worker durante demasiado tiempo.
 
 ## 7. Actores
 

@@ -46,6 +46,14 @@ class Artist(models.Model):
 
     def write(self, vals):
         result = super().write(vals)
+        if 'name' in vals:
+            self.artwork_ids.write({
+                'embedding': False,
+                'embedding_status': 'pending',
+                'embedding_date': False,
+                'embedding_source_hash': False,
+                'embedding_error': False,
+            })
         partner_vals = {}
         if 'name' in vals:
             partner_vals['name'] = vals['name']

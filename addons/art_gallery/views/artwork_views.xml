@@ -98,6 +98,64 @@
                     <field name="description"/>
                     <field name="image_url" widget="url"/>
                 </group>
+                <notebook>
+                    <page string="AI / Related Artworks">
+                        <div class="art_gallery_related_heading">
+                            <h2>Related Artworks</h2>
+                            <p class="text-muted">
+                                Recommendations based on the title, artist,
+                                medium, description and year.
+                            </p>
+                        </div>
+                        <field name="related_artwork_ids"
+                               class="art_gallery_related_artworks"
+                               readonly="1">
+                            <kanban create="0"
+                                    edit="0"
+                                    delete="0"
+                                    records_draggable="0">
+                                <field name="name"/>
+                                <field name="artist_id"/>
+                                <field name="year"/>
+                                <field name="image"/>
+                                <templates>
+                                    <t t-name="card">
+                                        <div class="art_gallery_related_card oe_kanban_global_click">
+                                            <field name="image"
+                                                   widget="image"
+                                                   class="art_gallery_related_image"
+                                                   options="{'zoom': true}"/>
+                                            <main class="art_gallery_related_content">
+                                                <strong class="art_gallery_related_title">
+                                                    <field name="name"/>
+                                                </strong>
+                                                <div class="text-muted">
+                                                    <field name="artist_id"/>
+                                                </div>
+                                                <div class="text-muted">
+                                                    <field name="year"/>
+                                                </div>
+                                            </main>
+                                        </div>
+                                    </t>
+                                </templates>
+                            </kanban>
+                        </field>
+                        <group class="art_gallery_embedding_details"
+                               string="Embedding Details">
+                            <field name="embedding_status"/>
+                            <field name="embedding_date"/>
+                            <field name="embedding_error"
+                                   invisible="not embedding_error"/>
+                            <button name="action_generate_embedding"
+                                    type="object"
+                                    string="Generate Embedding"
+                                    class="oe_highlight"
+                                    colspan="2"/>
+                        </group>
+                        <field name="embedding" invisible="1"/>
+                    </page>
+                </notebook>
             </sheet>
         </form>
         </field>
