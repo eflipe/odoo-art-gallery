@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="art_gallery.ImageLightboxFieldTemplate">
+        <div class="o_image_lightbox_field"
+             t-on-click="openLightbox">
+            <t t-call="web.ImageField"/>
+        </div>
+        <ImageLightbox t-if="lightboxOpen.value"
+                       imageSrc="lightboxOpen.imageSrc"
+                       onClose.bind="closeLightbox"/>
+    </t>
+</templates>

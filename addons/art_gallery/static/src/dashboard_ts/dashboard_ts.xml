@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <templates xml:space="preserve">
     <t t-name="art_gallery.DashboardTsTemplate">
-        <div class="o_content container-fluid p-4" style="height: 100%; overflow-y: auto;">
+        <div class="o_content container-fluid p-4"
+             style="height: 100%; overflow-y: auto;"
+             t-ref="dashboardContainer">
             <h1 class="mb-4">Art Gallery Dashboard</h1>
             
             <!-- Barra de Filtros -->
@@ -68,7 +70,9 @@
                 <!-- Tarjetas de Obras -->
                 <t t-foreach="state.artworks" t-as="artwork" t-key="artwork.id">
                     <div class="col-md-4 mb-4">
-                        <div class="card h-100 shadow-sm">
+                        <div class="card h-100 shadow-sm"
+                             style="cursor: pointer;"
+                             t-on-click="() => this.openArtwork(artwork)">
                             <div style="height: 250px; background-color: #f8f9fa; display: flex; align-items: center; justify-content: center; overflow: hidden;">
                                 <img t-if="artwork.image"
                                      t-att-src="'data:image/png;base64,' + artwork.image"

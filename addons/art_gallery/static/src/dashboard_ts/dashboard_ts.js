@@ -1,5 +1,5 @@
 /** @odoo-module **/
-import { Component, onWillStart, useState } from "@odoo/owl";
+import { Component, onWillStart, useRef, useState } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 
@@ -8,6 +8,8 @@ const PAGE_SIZE = 20;
 export class ArtGalleryDashboardTs extends Component {
     setup() {
         this.orm = useService("orm");
+        this.action = useService("action");
+        this.dashboardContainerRef = useRef("dashboardContainer");
         this.state = useState({
             artworks: [],
             artists: [],
@@ -84,6 +86,7 @@ export class ArtGalleryDashboardTs extends Component {
         if (this.state.page < this.totalPages) {
             this.state.page += 1;
             await this.loadArtworks();
+            this.scrollToTop();
         }
     }
     async prevPage() {
@@ -91,12 +94,14 @@ export class ArtGalleryDashboardTs extends Component {
         if (this.state.page > 1) {
             this.state.page -= 1;
             await this.loadArtworks();
+            this.scrollToTop();
         }
     }
     async onApplyFilter() {
         // Al cambiar filtros comenzamos siempre desde la primera página.
         this.state.page = 1;
         await this.loadArtworks();
+        this.scrollToTop();
     }
     async onArtistChange(ev) {
         const val = ev.target.value;
@@ -115,6 +120,32 @@ export class ArtGalleryDashboardTs extends Component {
         this.state.artist_id = null;
         this.state.page = 1;
         await this.loadArtworks();
+    }
+    /**
+     * Scroll the dashboard container back to its first content.
+     *
+     * @returns {void}
+     */
+    scrollToTop() {
+        this.dashboardContainerRef.el?.scrollTo({
+            top: 0,
+            behavior: "smooth",
+        });
+    }
+    /**
+     * Open the selected artwork in its form view.
+     *
+     * @param {Object} artwork artwork data displayed by the dashboard
+     * @returns {Promise} action service promise
+     */
+    openArtwork(artwork) {
+        return this.action.doAction({
+            type: "ir.actions.act_window",
+            res_model: "art_gallery.artwork",
+            res_id: artwork.id,
+            views: [[false, "form"]],
+            target: "new",
+        });
     }
 }
 ArtGalleryDashboardTs.template = "art_gallery.DashboardTsTemplate";

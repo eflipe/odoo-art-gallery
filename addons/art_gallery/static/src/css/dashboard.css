@@ -69,3 +69,51 @@
     padding-top: 16px;
     border-top: 1px solid #dee2e6;
 }
+
+.o_image_lightbox_field {
+    cursor: pointer;
+}
+
+.o_lightbox_overlay {
+    position: fixed;
+    z-index: 100000;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 32px;
+    background: rgb(0 0 0 / 85%);
+}
+
+.o_lightbox_content {
+    position: relative;
+    width: min(92vw, 900px);
+    height: 90vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.o_lightbox_content > .o_lightbox_img {
+    display: block;
+    width: 100% !important;
+    height: 100% !important;
+    min-width: 100%;
+    min-height: 100%;
+    max-width: none !important;
+    max-height: none !important;
+    object-fit: contain !important;
+}
+
+.o_lightbox_close {
+    position: absolute;
+    top: -16px;
+    right: -16px;
+    width: 40px;
+    height: 40px;
+    border: 0;
+    border-radius: 50%;
+    color: #fff;
+    background: #212529;
+    cursor: pointer;
+}
