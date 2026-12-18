@@ -50,8 +50,6 @@
                 <i class="fa fa-exclamation-triangle me-2"/>
                 <div>
                     <strong>Error:</strong> <t t-esc="state.errorMsg"/>
-                    <br/>
-                    <small>Por favor, introduce años válidos (números enteros positivos).</small>
                 </div>
             </div>
 

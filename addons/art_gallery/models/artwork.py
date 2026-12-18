@@ -504,9 +504,9 @@ class Artwork(models.Model):
             raise ValidationError("Los años deben ser números enteros. No se permiten letras ni símbolos.")
 
         domain = []
-        if year_from:
+        if year_from is not None:
             domain.append(('year', '>=', year_from))
-        if year_to:
+        if year_to is not None:
             domain.append(('year', '<=', year_to))
 
         # En Odoo 17+/19, _read_group recibe groupby y aggregates explícitos y
@@ -588,9 +588,9 @@ class Artwork(models.Model):
         offset = max(0, int(offset or 0))
 
         domain = []
-        if year_from:
+        if year_from is not None:
             domain.append(('year', '>=', year_from))
-        if year_to:
+        if year_to is not None:
             domain.append(('year', '<=', year_to))
         if artist_id not in (None, '', False):
             try:
