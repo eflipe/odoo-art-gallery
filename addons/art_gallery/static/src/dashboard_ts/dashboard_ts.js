@@ -40,15 +40,13 @@ export class ArtGalleryDashboardTs extends Component {
         // Limpiamos errores previos antes de validar y consultar los nuevos filtros.
         this.state.errorMsg = null;
         // Validamos el rango de años antes de llamar al backend.
-        if (this.state.yearFrom !== null && this.state.yearFrom < 0) {
-            this.state.errorMsg = "El año 'Desde' no puede ser negativo.";
+        const yearFrom = String(this.state.yearFrom ?? "").trim();
+        const yearTo = String(this.state.yearTo ?? "").trim();
+        if ((yearFrom && !/^[+-]?\d+$/.test(yearFrom)) || (yearTo && !/^[+-]?\d+$/.test(yearTo))) {
+            this.state.errorMsg = "Los años deben ser números enteros.";
             return;
         }
-        if (this.state.yearTo !== null && this.state.yearTo < 0) {
-            this.state.errorMsg = "El año 'Hasta' no puede ser negativo.";
-            return;
-        }
-        if (this.state.yearFrom !== null && this.state.yearTo !== null && this.state.yearFrom > this.state.yearTo) {
+        if (yearFrom && yearTo && Number(yearFrom) > Number(yearTo)) {
             this.state.errorMsg = "El año 'Desde' no puede ser mayor que el año 'Hasta'.";
             return;
         }
